@@ -11,6 +11,7 @@
     <x-navbar />
     <main class="container">
         <x-alert />
+        <x-alert type="error" />
         {{ $slot }}
     </main>
     <x-footer />

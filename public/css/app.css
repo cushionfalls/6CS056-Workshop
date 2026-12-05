@@ -19,6 +19,18 @@ body {
 .navbar a { color: #ffffff; text-decoration: none; margin-left: 20px; }
 .navbar .brand { font-weight: bold; font-size: 18px; margin-left: 0; }
 .navbar a.active { border-bottom: 2px solid #ffffff; }
+.navbar .nav-user { color: #d1d5db; margin-left: 20px; font-size: 14px; }
+.navbar .nav-logout {
+    background: transparent;
+    border: 1px solid #9ca3af;
+    border-radius: 4px;
+    color: #ffffff;
+    cursor: pointer;
+    font-size: 14px;
+    margin-left: 16px;
+    padding: 4px 10px;
+}
+.navbar .nav-logout:hover { background: #374151; }
 
 .container { flex: 1; width: 100%; max-width: 960px; margin: 0 auto; padding: 24px; }
 
@@ -31,6 +43,7 @@ body {
 
 .alert { padding: 10px 14px; margin-bottom: 16px; border-radius: 4px; }
 .alert-success { background: #e6f4ea; color: #137333; }
+.alert-error { background: #fce8e6; color: #c5221f; }
 
 table { border-collapse: collapse; width: 100%; margin-top: 16px; }
 th, td { border: 1px solid #cccccc; padding: 8px; text-align: left; }
@@ -39,6 +52,7 @@ th, td { border: 1px solid #cccccc; padding: 8px; text-align: left; }
 .form-group label { display: block; margin-bottom: 4px; }
 .form-group input[type="text"],
 .form-group input[type="email"],
+.form-group input[type="password"],
 .form-group input[type="date"],
 .form-group input[type="number"],
 .form-group select,

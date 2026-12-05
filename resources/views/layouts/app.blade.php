@@ -11,6 +11,7 @@
     <x-navbar />
     <main class="container">
         <x-alert />
+        <x-alert type="error" />
         @hasSection('content')
             @yield('content')
         @else

@@ -4,12 +4,22 @@ namespace Tests\Feature;
 
 use App\Models\Course;
 use App\Models\Student;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 class WorkshopOneTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected User $user;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->user = User::factory()->create(['role' => 'user']);
+        $this->actingAs($this->user);
+    }
 
     public function test_students_list_page_loads(): void
     {
@@ -149,7 +159,7 @@ class WorkshopOneTest extends TestCase
 
     public function test_show_course(): void
     {
-        $course = Course::create([
+        $course = $this->user->courses()->create([
             'name' => 'Database Design',
             'description' => 'SQL and database architecture',
             'duration' => 8,
@@ -166,7 +176,7 @@ class WorkshopOneTest extends TestCase
 
     public function test_update_course(): void
     {
-        $course = Course::create([
+        $course = $this->user->courses()->create([
             'name' => 'Python Basics',
             'description' => 'Intro to Python',
             'duration' => 6,
@@ -194,7 +204,7 @@ class WorkshopOneTest extends TestCase
 
     public function test_delete_course(): void
     {
-        $course = Course::create([
+        $course = $this->user->courses()->create([
             'name' => 'Archived Course',
             'duration' => 4,
             'fee' => 100,

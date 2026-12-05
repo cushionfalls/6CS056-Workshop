@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Course;
 use App\Models\Student;
+use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -11,6 +12,15 @@ use Tests\TestCase;
 class WorkshopTwoTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected User $user;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->user = User::factory()->create(['role' => 'user']);
+        $this->actingAs($this->user);
+    }
 
     public function test_student_model_casts_and_age_accessor(): void
     {
@@ -27,7 +37,7 @@ class WorkshopTwoTest extends TestCase
 
     public function test_course_model_casts(): void
     {
-        $course = Course::create([
+        $course = $this->user->courses()->create([
             'name' => 'Laravel MVC',
             'description' => 'Test course',
             'duration' => 4,
