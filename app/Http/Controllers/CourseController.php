@@ -11,11 +11,26 @@ class CourseController extends Controller
 {
     public function index(Request $request)
     {
-        $courses = $request->user()->role === 'admin'
-            ? Course::with('user')->latest()->get()
-            : $request->user()->courses()->with('user')->latest()->get();
+        $courses = $this->scopedCoursesQuery($request)
+            ->latest()
+            ->get();
 
         return view('course.list', ['courses' => $courses]);
+    }
+
+    /**
+     * Search courses matching the query while enforcing role-based ownership.
+     */
+    public function search(Request $request)
+    {
+        $search = trim((string) $request->query('search', ''));
+        $query = $this->scopedCoursesQuery($request);
+
+        if ($search !== '') {
+            $query->where('name', 'like', '%'.$search.'%');
+        }
+
+        return response()->json($query->latest()->get());
     }
 
     public function create()
@@ -67,6 +82,13 @@ class CourseController extends Controller
         return redirect()
             ->route('courses.index')
             ->with('success', 'Course deleted successfully!');
+    }
+
+    private function scopedCoursesQuery(Request $request)
+    {
+        return $request->user()->role === 'admin'
+            ? Course::with('user')
+            : $request->user()->courses()->with('user');
     }
 
     private function rules(): array
