@@ -4,7 +4,9 @@
 
 @section('content')
 <h1>Courses</h1>
-<a href="{{ route('courses.create') }}" class="btn">Create Course</a>
+@can('manage-course')
+    <a href="{{ route('courses.create') }}" class="btn">Create Course</a>
+@endcan
 
 <div class="form-group search-box">
     <label for="course-search">Search Courses</label>
@@ -41,8 +43,10 @@
                 <td>{{ $course->user->name ?? 'N/A' }}</td>
                 <td>
                     <a href="{{ route('courses.show', $course) }}">View</a>
-                    <a href="{{ route('courses.edit', $course) }}">Edit</a>
-                    <x-delete-form :action="route('courses.destroy', $course)" />
+                    @can('manage-course', $course)
+                        <a href="{{ route('courses.edit', $course) }}">Edit</a>
+                        <x-delete-form :action="route('courses.destroy', $course)" />
+                    @endcan
                 </td>
             </tr>
         @empty
@@ -59,6 +63,7 @@ const searchInput = document.querySelector('#course-search');
 const courseResults = document.querySelector('#course-results');
 const courseSearchError = document.querySelector('#course-search-error');
 const courseSearchUrl = @json(route('courses.search'));
+const canManageCourses = @json(auth()->user()->can('manage-course'));
 
 let searchTimeout = null;
 let courseController = null;
@@ -127,7 +132,7 @@ function buildTableRow(course) {
             <td>${activeLabel}</td>
             <td>${ownerName}</td>
             <td>
-                ${AppHelpers.buildRowActions('/courses', course.id)}
+                ${AppHelpers.buildRowActions('/courses', course.id, canManageCourses)}
             </td>
         </tr>
     `;

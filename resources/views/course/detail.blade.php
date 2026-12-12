@@ -14,6 +14,8 @@
 <p><strong>Active:</strong> {{ $course->is_active ? 'Yes' : 'No' }}</p>
 <p><strong>Owner:</strong> {{ $course->user->name ?? 'N/A' }} (User ID: {{ $course->user_id }})</p>
 
-<a href="{{ route('courses.edit', $course) }}" class="btn">Edit Course</a>
+@can('manage-course', $course)
+    <a href="{{ route('courses.edit', $course) }}" class="btn">Edit Course</a>
+@endcan
 <a href="{{ route('courses.index') }}">Back to Courses</a>
 @endsection

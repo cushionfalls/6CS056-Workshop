@@ -1,6 +1,8 @@
 <x-layouts.app title="Students">
     <h1>Students</h1>
-    <a href="{{ route('students.create') }}" class="btn">Create Student</a>
+    @can('manage-student')
+        <a href="{{ route('students.create') }}" class="btn">Create Student</a>
+    @endcan
 
     <div class="form-group search-box">
         <label for="student-search">Search Students</label>
@@ -51,6 +53,7 @@
     const nextButton = document.querySelector('#student-next');
     const pageLabel = document.querySelector('#student-page');
     const studentDataUrl = @json(route('students.data'));
+    const canManageStudents = @json(auth()->user()->can('manage-student'));
 
     async function loadStudents(page = 1) {
         if (studentController) {
@@ -104,7 +107,7 @@
                     <td>${AppHelpers.escapeHtml(student.email)}</td>
                     <td>${AppHelpers.escapeHtml(student.phone)}</td>
                     <td>
-                        ${AppHelpers.buildRowActions('/students', student.id)}
+                        ${AppHelpers.buildRowActions('/students', student.id, canManageStudents)}
                     </td>
                 </tr>
             `;

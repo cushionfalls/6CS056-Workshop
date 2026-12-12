@@ -46,12 +46,12 @@ class AuthController extends Controller
             'password' => ['required', 'string', 'min:8', 'confirmed'],
         ]);
 
-        // Role is always assigned server-side so callers cannot elevate privileges via POST /register.
+        // Role is always assigned server-side as student so callers cannot elevate privileges via POST /register.
         $user = User::create([
             'name' => $validated['name'],
             'email' => $validated['email'],
             'password' => $validated['password'],
-            'role' => 'user',
+            'role' => 'student',
         ]);
 
         Auth::login($user);
