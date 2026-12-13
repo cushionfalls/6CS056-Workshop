@@ -21,12 +21,10 @@ class WorkshopFiveTest extends TestCase
         $this->getJson('/students/data')->assertStatus(401);
     }
 
-    public function test_course_list_page_contains_search_ui_csrf_and_role_permissions(): void
+    public function test_course_list_page_contains_search_ui_and_csrf_meta(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
-        $studentUser = User::factory()->create(['role' => 'student']);
-
-        $admin->courses()->create([
+        $user = User::factory()->create(['role' => 'user']);
+        $course = $user->courses()->create([
             'name' => 'Laravel Fundamentals',
             'duration' => 6,
             'fee' => 250,
@@ -34,38 +32,30 @@ class WorkshopFiveTest extends TestCase
             'is_active' => true,
         ]);
 
-        // Admin sees search UI and write permissions enabled
-        $adminResponse = $this->actingAs($admin)->get(route('courses.index'));
-        $adminResponse->assertStatus(200)
+        $response = $this->actingAs($user)->get(route('courses.index'));
+
+        $response->assertStatus(200)
             ->assertSee('id="course-search"', false)
             ->assertSee('id="course-results"', false)
             ->assertSee('id="course-search-error"', false)
             ->assertSee('name="csrf-token"', false)
             ->assertSee('js/app.js')
             ->assertSee('Create Course')
-            ->assertSee('const canManageCourses = true;', false)
+            ->assertSee(route('courses.edit', $course))
             ->assertSee('Laravel Fundamentals');
-
-        // Student sees search UI and courses, but no write controls
-        $studentResponse = $this->actingAs($studentUser)->get(route('courses.index'));
-        $studentResponse->assertStatus(200)
-            ->assertSee('id="course-search"', false)
-            ->assertSee('const canManageCourses = false;', false)
-            ->assertSee('Laravel Fundamentals')
-            ->assertDontSee('Create Course');
     }
 
     public function test_course_search_filters_clears_and_handles_no_results(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
-        $admin->courses()->create([
+        $user = User::factory()->create(['role' => 'user']);
+        $user->courses()->create([
             'name' => 'Laravel Basics',
             'duration' => 4,
             'fee' => 150,
             'difficulty' => 'Easy',
             'is_active' => true,
         ]);
-        $admin->courses()->create([
+        $user->courses()->create([
             'name' => 'Python Data Science',
             'duration' => 8,
             'fee' => 300,
@@ -74,7 +64,7 @@ class WorkshopFiveTest extends TestCase
         ]);
 
         // Matching search (case-insensitive partial match)
-        $matchResponse = $this->actingAs($admin)->getJson('/courses/search?search=laravel');
+        $matchResponse = $this->actingAs($user)->getJson('/courses/search?search=laravel');
         $matchResponse->assertStatus(200)
             ->assertJsonCount(1)
             ->assertJsonFragment(['name' => 'Laravel Basics'])
@@ -82,51 +72,56 @@ class WorkshopFiveTest extends TestCase
 
         // Returned JSON includes user relation for Owner column
         $payload = $matchResponse->json();
-        $this->assertSame($admin->name, $payload[0]['user']['name']);
+        $this->assertSame($user->name, $payload[0]['user']['name']);
 
         // Non-matching search
-        $emptyResponse = $this->actingAs($admin)->getJson('/courses/search?search=nonexistent');
+        $emptyResponse = $this->actingAs($user)->getJson('/courses/search?search=nonexistent');
         $emptyResponse->assertStatus(200)->assertExactJson([]);
 
-        // Clearing search returns all courses
-        $clearedResponse = $this->actingAs($admin)->getJson('/courses/search?search=');
+        // Clearing search returns all authorized courses
+        $clearedResponse = $this->actingAs($user)->getJson('/courses/search?search=');
         $clearedResponse->assertStatus(200)->assertJsonCount(2);
     }
 
-    public function test_student_user_can_search_courses_but_cannot_mutate_them(): void
+    public function test_course_search_enforces_user_isolation_and_admin_access(): void
     {
+        $userA = User::factory()->create(['role' => 'user']);
+        $userB = User::factory()->create(['role' => 'user']);
         $admin = User::factory()->create(['role' => 'admin']);
-        $studentUser = User::factory()->create(['role' => 'student']);
 
-        $course = $admin->courses()->create([
+        $userA->courses()->create([
             'name' => 'Laravel Alpha',
             'duration' => 4,
             'fee' => 100,
             'difficulty' => 'Easy',
             'is_active' => true,
         ]);
+        $userB->courses()->create([
+            'name' => 'Laravel Beta',
+            'duration' => 6,
+            'fee' => 200,
+            'difficulty' => 'Hard',
+            'is_active' => true,
+        ]);
 
-        // Student can search available courses via Fetch endpoint
-        $this->actingAs($studentUser)->getJson('/courses/search?search=Laravel')
-            ->assertStatus(200)
+        // Normal user A only receives User A's matching course
+        $userAResponse = $this->actingAs($userA)->getJson('/courses/search?search=Laravel');
+        $userAResponse->assertStatus(200)
             ->assertJsonCount(1)
-            ->assertJsonFragment(['name' => 'Laravel Alpha']);
+            ->assertJsonFragment(['name' => 'Laravel Alpha'])
+            ->assertJsonMissing(['name' => 'Laravel Beta']);
 
-        // Student cannot create, edit, update, or delete courses
-        $this->actingAs($studentUser)->post('/courses', [
-            'name' => 'Blocked Course',
-            'duration' => 4,
-            'fee' => 100,
-            'difficulty' => 'Easy',
-        ])->assertStatus(403);
-        $this->actingAs($studentUser)->delete("/courses/{$course->id}")->assertStatus(403);
+        // Admin receives matching courses from all users
+        $adminResponse = $this->actingAs($admin)->getJson('/courses/search?search=Laravel');
+        $adminResponse->assertStatus(200)
+            ->assertJsonCount(2)
+            ->assertJsonFragment(['name' => 'Laravel Alpha'])
+            ->assertJsonFragment(['name' => 'Laravel Beta']);
     }
 
     public function test_student_index_renders_shell_without_querying_students_table(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
-        $studentUser = User::factory()->create(['role' => 'student']);
-
+        $user = User::factory()->create(['role' => 'user']);
         Student::create([
             'name' => 'Hidden Initial Student',
             'email' => 'hidden.initial@example.com',
@@ -136,7 +131,7 @@ class WorkshopFiveTest extends TestCase
         DB::flushQueryLog();
         DB::enableQueryLog();
 
-        $response = $this->actingAs($studentUser)->get(route('students.index'));
+        $response = $this->actingAs($user)->get(route('students.index'));
 
         $queries = DB::getQueryLog();
         DB::disableQueryLog();
@@ -148,8 +143,7 @@ class WorkshopFiveTest extends TestCase
             ->assertSee('id="student-previous"', false)
             ->assertSee('id="student-page"', false)
             ->assertSee('id="student-next"', false)
-            ->assertSee('const canManageStudents = false;', false)
-            ->assertDontSee('Create Student')
+            ->assertSee('Create Student')
             ->assertDontSee('Hidden Initial Student')
             ->assertDontSee('hidden.initial@example.com');
 
@@ -165,21 +159,15 @@ class WorkshopFiveTest extends TestCase
                 'StudentController@index must not query the students table.'
             );
         }
-
-        // Admin sees Create Student and write permission flag
-        $this->actingAs($admin)->get(route('students.index'))
-            ->assertStatus(200)
-            ->assertSee('Create Student')
-            ->assertSee('const canManageStudents = true;', false);
     }
 
-    public function test_student_data_endpoint_handles_empty_table_and_read_access(): void
+    public function test_student_data_endpoint_handles_empty_table_and_shared_records(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
-        $studentUser = User::factory()->create(['role' => 'student']);
+        $userA = User::factory()->create(['role' => 'user']);
+        $userB = User::factory()->create(['role' => 'user']);
 
         // Empty state keeps last_page = 1 so Next stays disabled
-        $emptyResponse = $this->actingAs($admin)->getJson('/students/data?page=1');
+        $emptyResponse = $this->actingAs($userA)->getJson('/students/data?page=1');
         $emptyResponse->assertStatus(200)
             ->assertExactJson([
                 'students' => [],
@@ -193,9 +181,9 @@ class WorkshopFiveTest extends TestCase
             'phone' => '9812345678',
         ]);
 
-        // Student account can fetch read-only student data
-        $this->actingAs($studentUser)->getJson('/students/data?page=1')
-            ->assertStatus(200)
+        // Any authenticated user can fetch shared students
+        $sharedResponse = $this->actingAs($userB)->getJson('/students/data?page=1');
+        $sharedResponse->assertStatus(200)
             ->assertJsonPath('current_page', 1)
             ->assertJsonPath('last_page', 1)
             ->assertJsonCount(1, 'students')
@@ -204,7 +192,7 @@ class WorkshopFiveTest extends TestCase
 
     public function test_student_data_endpoint_paginates_and_clamps_page_bounds(): void
     {
-        $user = User::factory()->create(['role' => 'student']);
+        $user = User::factory()->create(['role' => 'user']);
 
         for ($i = 1; $i <= 25; $i++) {
             Student::create([
@@ -249,7 +237,7 @@ class WorkshopFiveTest extends TestCase
 
     public function test_student_data_endpoint_searches_and_paginates_filtered_results(): void
     {
-        $user = User::factory()->create(['role' => 'student']);
+        $user = User::factory()->create(['role' => 'user']);
 
         for ($i = 1; $i <= 12; $i++) {
             Student::create([

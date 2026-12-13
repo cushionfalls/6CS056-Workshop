@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Models\Student;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 
 class StudentController extends Controller
@@ -51,15 +50,11 @@ class StudentController extends Controller
 
     public function create()
     {
-        Gate::authorize('manage-student');
-
         return view('student.create');
     }
 
     public function store(Request $request)
     {
-        Gate::authorize('manage-student');
-
         $student = Student::create($request->validate($this->rules()));
 
         return redirect()
@@ -74,15 +69,11 @@ class StudentController extends Controller
 
     public function edit(Student $student)
     {
-        Gate::authorize('manage-student', $student);
-
         return view('student.edit', ['student' => $student]);
     }
 
     public function update(Request $request, Student $student)
     {
-        Gate::authorize('manage-student', $student);
-
         $student->update($request->validate($this->rules($student)));
 
         return redirect()
@@ -92,8 +83,6 @@ class StudentController extends Controller
 
     public function destroy(Student $student)
     {
-        Gate::authorize('manage-student', $student);
-
         $student->delete();
 
         return redirect()

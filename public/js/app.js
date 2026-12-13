@@ -12,18 +12,12 @@ window.AppHelpers = {
         return document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? '';
     },
 
-    buildRowActions(basePath, id, canManage = true) {
+    buildRowActions(basePath, id) {
         const safeId = encodeURIComponent(id);
-        const viewLink = `<a href="${basePath}/${safeId}">View</a>`;
-
-        if (!canManage) {
-            return viewLink;
-        }
-
         const csrfToken = this.escapeHtml(this.getCsrfToken());
 
         return `
-            ${viewLink}
+            <a href="${basePath}/${safeId}">View</a>
             <a href="${basePath}/${safeId}/edit">Edit</a>
             <form action="${basePath}/${safeId}" method="POST" class="inline-form"
                   onsubmit="return confirm('Are you sure you want to delete this record?')">

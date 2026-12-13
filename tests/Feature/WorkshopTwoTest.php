@@ -18,7 +18,7 @@ class WorkshopTwoTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->user = User::factory()->create(['role' => 'admin']);
+        $this->user = User::factory()->create(['role' => 'user']);
         $this->actingAs($this->user);
     }
 

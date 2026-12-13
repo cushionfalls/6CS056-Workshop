@@ -3,7 +3,6 @@
 namespace App\Providers;
 
 use App\Models\Course;
-use App\Models\Student;
 use App\Models\User;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
@@ -23,7 +22,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        Gate::define('manage-course', fn (User $user, ?Course $course = null): bool => $user->isAdmin());
-        Gate::define('manage-student', fn (User $user, ?Student $student = null): bool => $user->isAdmin());
+        Gate::define('manage-course', function (User $user, Course $course): bool {
+            return $user->isAdmin() || (int) $user->id === (int) $course->user_id;
+        });
     }
 }
