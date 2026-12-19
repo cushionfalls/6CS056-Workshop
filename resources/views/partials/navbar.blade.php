@@ -1,13 +1,17 @@
-<nav class="navbar">
-    <a href="{{ url('/') }}" class="brand">Training Institute</a>
-    <div>
-        <a href="{{ route('students.index') }}"
-           class="{{ request()->routeIs('students.*') ? 'active' : '' }}">
-            Students
+<nav class="bg-gray-900 text-white shadow-sm">
+    <div class="max-w-6xl mx-auto px-4 py-3 sm:px-6 lg:px-8 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+        <a href="{{ url('/') }}" class="text-lg font-bold tracking-tight text-white hover:text-gray-200 transition">
+            Training Institute
         </a>
-        <a href="{{ route('courses.index') }}"
-           class="{{ request()->routeIs('courses.*') ? 'active' : '' }}">
-            Courses
-        </a>
+        <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+            <a href="{{ route('students.index') }}"
+               class="px-3 py-2 rounded-md text-sm font-medium transition {{ request()->routeIs('students.*') ? 'bg-gray-800 text-white active' : 'text-gray-300 hover:bg-gray-800 hover:text-white' }}">
+                Students
+            </a>
+            <a href="{{ route('courses.index') }}"
+               class="px-3 py-2 rounded-md text-sm font-medium transition {{ request()->routeIs('courses.*') ? 'bg-gray-800 text-white active' : 'text-gray-300 hover:bg-gray-800 hover:text-white' }}">
+                Courses
+            </a>
+        </div>
     </div>
 </nav>

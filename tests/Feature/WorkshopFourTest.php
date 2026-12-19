@@ -14,10 +14,10 @@ class WorkshopFourTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_user_can_register_with_valid_data_and_receives_default_student_role(): void
+    public function test_user_can_register_with_valid_data_and_receives_default_user_role(): void
     {
         $response = $this->post('/register', [
-            'name' => 'Student Alice',
+            'name' => 'Staff Alice',
             'email' => 'alice@example.com',
             'password' => 'Secret@123',
             'password_confirmation' => 'Secret@123',
@@ -27,7 +27,7 @@ class WorkshopFourTest extends TestCase
         $this->assertAuthenticated();
 
         $user = User::where('email', 'alice@example.com')->firstOrFail();
-        $this->assertSame('student', $user->role);
+        $this->assertSame('user', $user->role);
         $this->assertNotSame('Secret@123', $user->password);
         $this->assertTrue(Hash::check('Secret@123', $user->password));
     }
@@ -44,7 +44,7 @@ class WorkshopFourTest extends TestCase
 
         $response->assertRedirect(route('courses.index'));
         $user = User::where('email', 'sneaky@example.com')->firstOrFail();
-        $this->assertSame('student', $user->role);
+        $this->assertSame('user', $user->role);
     }
 
     public function test_registration_validation_errors(): void
@@ -79,7 +79,7 @@ class WorkshopFourTest extends TestCase
         $user = User::factory()->create([
             'email' => 'bob@example.com',
             'password' => 'Secret@123',
-            'role' => 'student',
+            'role' => 'user',
         ]);
 
         $this->get('/login')->assertStatus(200);
@@ -123,8 +123,8 @@ class WorkshopFourTest extends TestCase
 
     public function test_protected_routes_require_authentication(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
-        $course = $admin->courses()->create([
+        $user = User::factory()->create(['role' => 'user']);
+        $course = $user->courses()->create([
             'name' => 'Protected Course',
             'duration' => 4,
             'fee' => 100,
@@ -194,131 +194,98 @@ class WorkshopFourTest extends TestCase
         $guestResponse->assertDontSee(route('courses.index'));
 
         // Authenticated user sees Courses, Students, role label, and POST Log Out form
-        $user = User::factory()->create(['role' => 'student']);
+        $user = User::factory()->create(['role' => 'user']);
         $authResponse = $this->actingAs($user)->get('/');
         $authResponse->assertStatus(200);
         $authResponse->assertSee('Courses');
         $authResponse->assertSee('Students');
-        $authResponse->assertSee('(student)');
+        $authResponse->assertSee('(user)');
         $authResponse->assertSee('Log Out');
         $authResponse->assertSee(route('logout'));
         $authResponse->assertDontSee(route('login'));
         $authResponse->assertDontSee(route('register'));
     }
 
-    public function test_course_owner_id_is_set_from_authenticated_admin_not_request(): void
+    public function test_course_owner_id_is_set_from_authenticated_user_not_request(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
-        $studentUser = User::factory()->create(['role' => 'student']);
+        $userA = User::factory()->create(['role' => 'user']);
+        $userB = User::factory()->create(['role' => 'user']);
 
-        $response = $this->actingAs($admin)->post('/courses', [
+        $response = $this->actingAs($userA)->post('/courses', [
             'name' => 'Laravel Security',
             'description' => 'Gates and auth',
             'duration' => 6,
             'fee' => 250.00,
             'difficulty' => 'Medium',
             'is_active' => '1',
-            'user_id' => $studentUser->id, // spoofed user_id must be ignored
+            'user_id' => $userB->id, // spoofed user_id must be ignored
         ]);
 
         $response->assertRedirect(route('courses.index'));
         $course = Course::where('name', 'Laravel Security')->firstOrFail();
-        $this->assertSame($admin->id, $course->user_id);
+        $this->assertSame($userA->id, $course->user_id);
     }
 
-    public function test_student_has_read_only_access_to_courses_and_cannot_mutate(): void
+    public function test_owner_isolation_and_own_course_crud_for_staff_users(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
-        $studentUser = User::factory()->create(['role' => 'student']);
+        $userA = User::factory()->create(['role' => 'user']);
+        $userB = User::factory()->create(['role' => 'user']);
 
-        $course = $admin->courses()->create([
-            'name' => 'Admin Published Course',
+        $courseA = $userA->courses()->create([
+            'name' => 'User A Private Course',
             'duration' => 5,
             'fee' => 200,
             'difficulty' => 'Easy',
             'is_active' => true,
         ]);
 
-        // Student can view course list and details without Create/Edit/Delete UI
-        $listResponse = $this->actingAs($studentUser)->get('/courses');
-        $listResponse->assertStatus(200)
-            ->assertSee('Admin Published Course')
-            ->assertDontSee('Create Course')
-            ->assertDontSee(route('courses.edit', $course));
+        $courseB = $userB->courses()->create([
+            'name' => 'User B Private Course',
+            'duration' => 8,
+            'fee' => 300,
+            'difficulty' => 'Hard',
+            'is_active' => true,
+        ]);
 
-        $this->actingAs($studentUser)->get("/courses/{$course->id}")
+        // User B sees only User B's course and can view, edit, update, and delete it
+        $this->actingAs($userB)->get('/courses')
             ->assertStatus(200)
-            ->assertSee('Admin Published Course')
-            ->assertDontSee('Edit Course');
+            ->assertSee('Create Course')
+            ->assertSee('User B Private Course')
+            ->assertDontSee('User A Private Course');
 
-        // Student is blocked (403) from creating, editing, updating, or deleting courses
-        $this->actingAs($studentUser)->get('/courses/create')->assertStatus(403);
-        $this->actingAs($studentUser)->post('/courses', [
-            'name' => 'Unauthorized Course',
-            'duration' => 4,
-            'fee' => 100,
-            'difficulty' => 'Easy',
+        $this->actingAs($userB)->get("/courses/{$courseB->id}")
+            ->assertStatus(200)
+            ->assertSee('Edit Course');
+        $this->actingAs($userB)->get("/courses/{$courseB->id}/edit")->assertStatus(200);
+        $this->actingAs($userB)->put("/courses/{$courseB->id}", [
+            'name' => 'User B Updated Course',
+            'duration' => 10,
+            'fee' => 350,
+            'difficulty' => 'Medium',
             'is_active' => '1',
-        ])->assertStatus(403);
-        $this->actingAs($studentUser)->get("/courses/{$course->id}/edit")->assertStatus(403);
-        $this->actingAs($studentUser)->put("/courses/{$course->id}", [
+        ])->assertRedirect(route('courses.show', $courseB));
+
+        // User B cannot view, edit, update, or delete User A's course
+        $this->actingAs($userB)->get("/courses/{$courseA->id}")->assertStatus(403);
+        $this->actingAs($userB)->get("/courses/{$courseA->id}/edit")->assertStatus(403);
+        $this->actingAs($userB)->put("/courses/{$courseA->id}", [
             'name' => 'Hijacked',
             'duration' => 1,
             'fee' => 10,
             'difficulty' => 'Easy',
             'is_active' => '1',
         ])->assertStatus(403);
-        $this->actingAs($studentUser)->delete("/courses/{$course->id}")->assertStatus(403);
+        $this->actingAs($userB)->delete("/courses/{$courseA->id}")->assertStatus(403);
 
         $this->assertDatabaseHas('courses', [
-            'id' => $course->id,
-            'name' => 'Admin Published Course',
-        ]);
-        $this->assertDatabaseMissing('courses', [
-            'name' => 'Unauthorized Course',
-        ]);
-    }
-
-    public function test_student_has_read_only_access_to_students_and_cannot_mutate(): void
-    {
-        $studentUser = User::factory()->create(['role' => 'student']);
-        $record = Student::create([
-            'name' => 'Enrolled Student',
-            'email' => 'enrolled@example.com',
-            'phone' => '9811111111',
+            'id' => $courseA->id,
+            'name' => 'User A Private Course',
         ]);
 
-        // Student can view student pages without Create/Edit controls
-        $this->actingAs($studentUser)->get('/students')
-            ->assertStatus(200)
-            ->assertDontSee('Create Student');
-        $this->actingAs($studentUser)->getJson('/students/data')
-            ->assertStatus(200)
-            ->assertJsonFragment(['name' => 'Enrolled Student']);
-        $this->actingAs($studentUser)->get("/students/{$record->id}")
-            ->assertStatus(200)
-            ->assertSee('Enrolled Student')
-            ->assertDontSee('Edit Student');
-
-        // Student is blocked (403) from creating, editing, updating, or deleting student records
-        $this->actingAs($studentUser)->get('/students/create')->assertStatus(403);
-        $this->actingAs($studentUser)->post('/students', [
-            'name' => 'Unauthorized Student',
-            'email' => 'unauth.student@example.com',
-            'phone' => '9822222222',
-        ])->assertStatus(403);
-        $this->actingAs($studentUser)->get("/students/{$record->id}/edit")->assertStatus(403);
-        $this->actingAs($studentUser)->put("/students/{$record->id}", [
-            'name' => 'Modified Name',
-            'email' => 'enrolled@example.com',
-            'phone' => '9899999999',
-        ])->assertStatus(403);
-        $this->actingAs($studentUser)->delete("/students/{$record->id}")->assertStatus(403);
-
-        $this->assertDatabaseHas('students', [
-            'id' => $record->id,
-            'name' => 'Enrolled Student',
-        ]);
+        // User B can delete User B's own course
+        $this->actingAs($userB)->delete("/courses/{$courseB->id}")->assertRedirect(route('courses.index'));
+        $this->assertDatabaseMissing('courses', ['id' => $courseB->id]);
     }
 
     public function test_admin_seeder_and_admin_full_access(): void
@@ -330,30 +297,49 @@ class WorkshopFourTest extends TestCase
         $this->assertSame('admin', $admin->role);
         $this->assertTrue(Hash::check('Admin@123', $admin->password));
 
-        $course = $admin->courses()->create([
-            'name' => 'Course Alpha',
+        $userA = User::factory()->create(['role' => 'user']);
+        $courseA = $userA->courses()->create([
+            'name' => 'Staff Course Alpha',
             'duration' => 6,
             'fee' => 350,
             'difficulty' => 'Medium',
             'is_active' => true,
         ]);
 
-        // Admin has full CRUD on courses
+        // Admin can create courses and view all courses
+        $this->actingAs($admin)->post('/courses', [
+            'name' => 'Admin Created Course',
+            'duration' => 4,
+            'fee' => 200,
+            'difficulty' => 'Easy',
+            'is_active' => '1',
+        ])->assertRedirect(route('courses.index'));
+
         $this->actingAs($admin)->get('/courses')
             ->assertStatus(200)
-            ->assertSee('Course Alpha')
+            ->assertSee('Staff Course Alpha')
+            ->assertSee('Admin Created Course')
             ->assertSee('Create Course');
-        $this->actingAs($admin)->get("/courses/{$course->id}")->assertStatus(200)->assertSee('Edit Course');
-        $this->actingAs($admin)->get("/courses/{$course->id}/edit")->assertStatus(200);
-        $this->actingAs($admin)->put("/courses/{$course->id}", [
-            'name' => 'Course Updated By Admin',
+
+        // Admin can view, edit, update, and delete any user's course
+        $this->actingAs($admin)->get("/courses/{$courseA->id}")->assertStatus(200)->assertSee('Edit Course');
+        $this->actingAs($admin)->get("/courses/{$courseA->id}/edit")->assertStatus(200);
+        $this->actingAs($admin)->put("/courses/{$courseA->id}", [
+            'name' => 'Staff Course Updated By Admin',
             'duration' => 9,
             'fee' => 400,
             'difficulty' => 'Hard',
             'is_active' => '1',
-        ])->assertRedirect(route('courses.show', $course));
-        $this->actingAs($admin)->delete("/courses/{$course->id}")->assertRedirect(route('courses.index'));
-        $this->assertDatabaseMissing('courses', ['id' => $course->id]);
+        ])->assertRedirect(route('courses.show', $courseA));
+
+        $this->assertDatabaseHas('courses', [
+            'id' => $courseA->id,
+            'name' => 'Staff Course Updated By Admin',
+            'user_id' => $userA->id,
+        ]);
+
+        $this->actingAs($admin)->delete("/courses/{$courseA->id}")->assertRedirect(route('courses.index'));
+        $this->assertDatabaseMissing('courses', ['id' => $courseA->id]);
 
         // Admin has full CRUD on students
         $this->actingAs($admin)->get('/students')
@@ -366,8 +352,48 @@ class WorkshopFourTest extends TestCase
         ])->assertRedirect(route('students.index'));
 
         $student = Student::where('email', 'admin.student@example.com')->firstOrFail();
+        $this->actingAs($admin)->get("/students/{$student->id}")->assertStatus(200)->assertSee('Edit Student');
         $this->actingAs($admin)->get("/students/{$student->id}/edit")->assertStatus(200);
+        $this->actingAs($admin)->put("/students/{$student->id}", [
+            'name' => 'Admin Updated Student',
+            'email' => 'admin.student@example.com',
+            'phone' => '9812345679',
+        ])->assertRedirect(route('students.show', $student));
         $this->actingAs($admin)->delete("/students/{$student->id}")->assertRedirect(route('students.index'));
+        $this->assertDatabaseMissing('students', ['id' => $student->id]);
+    }
+
+    public function test_students_are_shared_across_registered_users(): void
+    {
+        $userA = User::factory()->create(['role' => 'user']);
+        $userB = User::factory()->create(['role' => 'user']);
+
+        $this->actingAs($userA)->post('/students', [
+            'name' => 'Shared Student',
+            'email' => 'shared@example.com',
+            'phone' => '9811111111',
+        ])->assertRedirect(route('students.index'));
+
+        $student = Student::where('email', 'shared@example.com')->firstOrFail();
+
+        // User B can view, edit, update, and delete the student created by User A
+        $this->actingAs($userB)->get('/students')
+            ->assertStatus(200)
+            ->assertSee('Create Student');
+        $this->actingAs($userB)->getJson('/students/data')
+            ->assertStatus(200)
+            ->assertJsonFragment(['name' => 'Shared Student']);
+        $this->actingAs($userB)->get("/students/{$student->id}")
+            ->assertStatus(200)
+            ->assertSee('Shared Student')
+            ->assertSee('Edit Student');
+        $this->actingAs($userB)->get("/students/{$student->id}/edit")->assertStatus(200);
+        $this->actingAs($userB)->put("/students/{$student->id}", [
+            'name' => 'Shared Student Updated',
+            'email' => 'shared@example.com',
+            'phone' => '9822222222',
+        ])->assertRedirect(route('students.show', $student));
+        $this->actingAs($userB)->delete("/students/{$student->id}")->assertRedirect(route('students.index'));
         $this->assertDatabaseMissing('students', ['id' => $student->id]);
     }
 }

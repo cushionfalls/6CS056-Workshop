@@ -43,9 +43,4 @@ class User extends Authenticatable
     {
         return $this->role === 'admin';
     }
-
-    public function isStudent(): bool
-    {
-        return $this->role === 'student';
-    }
 }

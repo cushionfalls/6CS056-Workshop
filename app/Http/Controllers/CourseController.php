@@ -9,9 +9,9 @@ use Illuminate\Validation\Rule;
 
 class CourseController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
-        $courses = Course::with('user')
+        $courses = $this->scopedCoursesQuery($request)
             ->latest()
             ->get();
 
@@ -19,12 +19,12 @@ class CourseController extends Controller
     }
 
     /**
-     * Search courses matching the query.
+     * Search courses matching the query while enforcing role-based ownership.
      */
     public function search(Request $request)
     {
         $search = trim((string) $request->query('search', ''));
-        $query = Course::with('user');
+        $query = $this->scopedCoursesQuery($request);
 
         if ($search !== '') {
             $query->where('name', 'like', '%'.$search.'%');
@@ -35,15 +35,11 @@ class CourseController extends Controller
 
     public function create()
     {
-        Gate::authorize('manage-course');
-
         return view('course.create');
     }
 
     public function store(Request $request)
     {
-        Gate::authorize('manage-course');
-
         $validated = $request->validate($this->rules());
         $course = $request->user()->courses()->create($validated);
 
@@ -54,6 +50,8 @@ class CourseController extends Controller
 
     public function show(Course $course)
     {
+        Gate::authorize('manage-course', $course);
+
         return view('course.detail', ['course' => $course->load('user')]);
     }
 
@@ -84,6 +82,13 @@ class CourseController extends Controller
         return redirect()
             ->route('courses.index')
             ->with('success', 'Course deleted successfully!');
+    }
+
+    private function scopedCoursesQuery(Request $request)
+    {
+        return $request->user()->isAdmin()
+            ? Course::with('user')
+            : $request->user()->courses()->with('user');
     }
 
     private function rules(): array

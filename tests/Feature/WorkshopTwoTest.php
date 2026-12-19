@@ -18,7 +18,7 @@ class WorkshopTwoTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->user = User::factory()->create(['role' => 'admin']);
+        $this->user = User::factory()->create(['role' => 'user']);
         $this->actingAs($this->user);
     }
 
@@ -77,7 +77,7 @@ class WorkshopTwoTest extends TestCase
         $response->assertSee('Training Institute');
         $response->assertSee('Students');
         $response->assertSee('Courses');
-        $response->assertSee('/css/app.css');
+        $this->assertMatchesRegularExpression('/(\/css\/app\.css|\/build\/assets\/app-[^"]+\.css)/', $response->getContent());
 
         // 2. Create page
         $createResponse = $this->get(route('students.create'));
